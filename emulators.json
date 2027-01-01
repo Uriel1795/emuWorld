@@ -1,0 +1,10 @@
+[
+  {
+    "name": "PS2 Web Player",
+    "about": "PlayStation 2, .iso and .chd",
+    "folder": "ps2/",
+    "picture": "art/ps2-logo.webp",
+    "logo": "art/ps2-controller.webp",
+    "version": "ps2/js/version.js"
+  }
+]

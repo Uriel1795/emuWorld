@@ -9,6 +9,10 @@ const ROOT = path.join(__dirname, 'public');
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
+  '.json': 'application/json',
   '.webmanifest': 'application/manifest+json',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -36,6 +40,10 @@ const server = http.createServer((req, res) => {
   }
 
   fs.stat(file, (err, stat) => {
+    if (stat?.isDirectory()) {
+      res.writeHead(301, { Location: `${new URL(req.url, 'http://localhost').pathname}/` }).end();
+      return;
+    }
     if (err || !stat.isFile()) {
       res.writeHead(404).end('Not found');
       return;
@@ -58,5 +66,5 @@ server.on('error', (err) => {
 
 // Only listens on this computer, not the local network.
 server.listen(PORT, 'localhost', () => {
-  console.log(`PS2 web player running at http://localhost:${PORT}`);
+  console.log(`Emuworld running at http://localhost:${PORT}`);
 });

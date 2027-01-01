@@ -1,4 +1,25 @@
-# PS2 Web Player
+# Emuworld
+
+A home page with a card for each emulator, and the PS2 Web Player in `public/ps2/`.
+
+## Add an emulator
+
+1. Put it in its own folder in `public/`, for example `public/gba/`.
+2. Add a tall picture to `public/art/`, about 820 x 1180.
+3. Add an entry to `public/emulators.json`. Entries need a comma between them.
+
+| Field | What it is |
+|---|---|
+| `name` | Name in the white strip |
+| `about` | Small line under the name |
+| `folder` | Where it opens, ending in `/` |
+| `picture` | The large picture |
+| `logo` | Small square picture in the strip |
+| `version` | A file of the emulator with its version number in it. The first number like `1.2.3` is shown. |
+
+The picture and the logo can be any image file, so replace them in `emulators.json` whenever you like.
+
+## PS2 Web Player
 
 Plays PS2 disc images in the browser using the [Play!](https://github.com/jpd002/Play-) core.
 Games are read from your drive in 1 MB chunks and never uploaded.
@@ -9,7 +30,7 @@ Needs Node 18 or newer. There is nothing to install.
 
     node server.js
 
-Open http://localhost:8080 in Chrome or Edge and choose `test-disc.iso`.
+Open http://localhost:8080 in Chrome or Edge, choose the PS2 card, then choose `test-disc.iso`.
 You should see a white square moving across a coloured screen. Then try a disc image you own.
 
 Opening `index.html` directly won't work: the core needs headers that `server.js` sends.
@@ -27,20 +48,21 @@ Opening `index.html` directly won't work: the core needs headers that `server.js
 | File | Job |
 |---|---|
 | `server.js` | Static server with the COOP/COEP headers |
-| `public/js/disc-worker.js` | Reads 1 MB chunks into the core's memory when it asks |
-| `public/js/disc-device.js` | Connects the core to the worker |
-| `public/js/disc-info.js` | Reads the game ID from the disc |
-| `public/js/input.js` | Keyboard fixes |
-| `public/js/gamepad.js` | Reads controllers and applies the button mapping |
-| `public/js/gamepad-dialog.js` | The Controller window |
-| `public/js/touch.js` | On-screen controller for phones |
-| `public/js/mobile.js` | Fullscreen on phones, sound and screen handling |
-| `public/js/memory-card.js` | Keeps the PS2 memory cards in the browser |
-| `public/js/zip.js` | Reads and writes the file for moving saves |
-| `public/js/code-cache.js` | Saves translated game code in the browser |
-| `public/js/main.js` | Page logic |
-| `public/sw.js` | Adds the needed headers on hosts that can't send them |
-| `public/core/` | Play! compiled to WebAssembly |
+| `public/ps2/js/disc-worker.js` | Reads 1 MB chunks into the core's memory when it asks |
+| `public/ps2/js/disc-device.js` | Connects the core to the worker |
+| `public/ps2/js/disc-info.js` | Reads the game ID from the disc |
+| `public/ps2/js/input.js` | Keyboard fixes |
+| `public/ps2/js/gamepad.js` | Reads controllers and applies the button mapping |
+| `public/ps2/js/gamepad-dialog.js` | The Controller window |
+| `public/ps2/js/touch.js` | On-screen controller for phones |
+| `public/ps2/js/mobile.js` | Fullscreen on phones, sound and screen handling |
+| `public/ps2/js/memory-card.js` | Keeps the PS2 memory cards in the browser |
+| `public/ps2/js/zip.js` | Reads and writes the file for moving saves |
+| `public/ps2/js/code-cache.js` | Saves translated game code in the browser |
+| `public/ps2/js/main.js` | Page logic |
+| `public/sw.js` | The same file, from when the player was at the root. Keep it: browsers that visited then still use it |
+| `public/ps2/sw.js` | Adds the needed headers on hosts that can't send them |
+| `public/ps2/core/` | Play! compiled to WebAssembly |
 
 ## Controllers
 
@@ -72,7 +94,7 @@ session there translates the game's code again.
 
 ## Putting it on a website
 
-Copy everything inside `public/` to a folder of your site, for example `emu/`, and open `/emu/`.
+Copy everything inside `public/` to the root of your site. Keep the `CNAME` file there.
 This works on hosts that only serve files, such as GitHub Pages. The site needs HTTPS.
 
 Threads need two headers (see `server.js`). When the host doesn't send them, the player installs
@@ -82,7 +104,7 @@ The player can't be shown inside a frame of another page.
 Don't upload games. Visitors choose a disc image from their own computer, and it never leaves it.
 
 Every file's address includes the version, so that browsers never mix old and new files. When you change something,
-change the version in `public/js/version.js`, `public/index.html` and `package.json`.
+change the version in `public/ps2/js/version.js`, `public/ps2/index.html` and `package.json`.
 
 ## Saved code
 
@@ -103,7 +125,7 @@ When the game freezes, the core log gets a `Slow frame` line saying where the ti
 
 ## Versions
 
-The version is shown in the top right corner and set in `public/js/version.js`. If the core is
+The version is shown in the top right corner and set in `public/ps2/js/version.js`. If the core is
 rebuilt, also change `getCoreVersion()` in `Source/ui_js/Main.cpp`; the page warns if they differ.
 
 ## Rebuilding the core
@@ -119,7 +141,7 @@ The core is Play! commit `fcca0c4` built with Emscripten 4.0.9 and `core-src/pla
     cmake --build build_cmake/build/wasm-ninja --config Release --target Play
 
 Copy `Play.js` and `Play.wasm` from `build_cmake/build/wasm-ninja/Source/ui_js/Release/`
-into `public/core/`.
+into `public/ps2/core/`.
 
 The patch renders on the graphics thread instead of the browser's main thread, uses native
 WebAssembly exceptions, and fixes alpha-indexed textures, in-place frame effects, replayed
