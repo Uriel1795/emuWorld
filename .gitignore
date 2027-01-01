@@ -1,0 +1,8 @@
+node_modules/
+# Never commit games or BIOS files
+*.iso
+*.chd
+*.cso
+*.isz
+*.bin
+!test-disc.iso
