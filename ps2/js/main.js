@@ -38,6 +38,7 @@ const log = (text) => {
 };
 
 const device = describeDevice();
+const describeSettings = () => `Another core for 3D: ${$('vu1Thread').checked ? 'on' : 'off'}, frame skip: ${$('frameSkip').selectedOptions[0]?.text}`;
 const sessionLog = new SessionLog(() => `PS2 Web Player ${VERSION}\n${device}\n\n${$('log').textContent}`);
 addEventListener('error', (e) => log(`Page error: ${e.message} (${e.filename}:${e.lineno})`));
 addEventListener('unhandledrejection', (e) => log(`Page error: ${e.reason?.stack ?? e.reason}`));
@@ -129,6 +130,7 @@ async function boot(file) {
   $('overlay').hidden = true;
   $('savesLoad').disabled = true; // games don't expect their saves to change while they run
   memoryCard?.start();
+  log(describeSettings()); // what was used for this game, changes need a restart
   followMemoryCard();
   sessionLog.start();
   $('report').hidden = false;

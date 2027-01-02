@@ -1,7 +1,9 @@
 // Finds where the PS2 processor's time goes, for the core log and for frame captures.
 // The core only keeps track of what it's doing right now, this looks at it many times per second.
 const SAMPLE_INTERVAL = 7; // milliseconds, not a divider of a frame so that every part of it is seen
-const REPORT_INTERVAL = 20; // seconds
+const REPORT_INTERVAL = 5; // seconds, short enough to see where a short drop comes from
+const LOG_INTERVAL = 20; // seconds between two lines in the log, unless the game gets slower
+const STOPPED_SECONDS = 15;
 const FULL_SPEED = 57; // nothing to report when the game runs at least this fast
 
 // Same order as WEB_ACTIVITY in the core
@@ -20,6 +22,10 @@ export class PerformanceReport {
     this.core = core;
     this.log = log;
     this.latest = '';
+    this.lastLogTime = -Infinity;
+    this.lastLogFps = 0;
+    this.secondsWithoutDrawing = 0;
+    this.drawCount = -1;
     this.clear();
     setInterval(() => document.hidden || this.sample(), SAMPLE_INTERVAL);
   }
@@ -63,14 +69,30 @@ export class PerformanceReport {
   // Called every second
   addSecond(fps, processor, graphics) {
     if (document.hidden) return this.clear();
+    this.followDrawing();
     this.seconds++;
     this.frames += fps;
     this.processor += processor;
     this.graphics += graphics;
     if (this.seconds < REPORT_INTERVAL) return;
     this.latest = this.describe();
-    if (this.frames / this.seconds < FULL_SPEED) this.log(this.latest);
+    const average = this.frames / this.seconds;
+    const now = performance.now() / 1000;
+    if (average < FULL_SPEED && (now - this.lastLogTime >= LOG_INTERVAL || average < this.lastLogFps - 5)) {
+      this.log(this.latest);
+      this.lastLogTime = now;
+      this.lastLogFps = average;
+    }
     this.clear();
+  }
+
+  // A game that crashed still gets 60 frames per second, all of them empty
+  followDrawing() {
+    const counts = this.getCounts();
+    const drawCount = counts[0] + counts[4];
+    this.secondsWithoutDrawing = drawCount === this.drawCount ? this.secondsWithoutDrawing + 1 : 0;
+    this.drawCount = drawCount;
+    if (this.secondsWithoutDrawing === STOPPED_SECONDS) this.log(`The game didn't draw anything for ${STOPPED_SECONDS} seconds. ${this.describe()}`);
   }
 
   describe() {
