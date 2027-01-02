@@ -122,6 +122,7 @@ async function boot(file) {
   $('overlay').hidden = true;
   $('savesLoad').disabled = true; // games don't expect their saves to change while they run
   memoryCard?.start();
+  followMemoryCard();
   $('reset').hidden = false;
   $('capture').hidden = false;
   $('fps').hidden = false;
@@ -275,6 +276,26 @@ addEventListener('drop', (e) => {
   e.preventDefault();
   if (e.dataTransfer.files[0]) tryBoot(e.dataTransfer.files[0]);
 });
+
+// Tells in the log what games do with their saves, to find out why when one of them can't save
+function followMemoryCard() {
+  if (memoryCard) {
+    const files = [...memoryCard.scan()].filter(([, state]) => state !== 'folder').map(([path, state]) => `${path} (${state.split(':')[1]})`);
+    log(`Saves before starting: ${files.join(', ') || 'none'}`);
+  }
+  let latest = '';
+  let shown = '';
+  setInterval(() => {
+    const text = core.getMemoryCardLog();
+    // Wait until the game is done with it
+    if (text === latest && text !== shown) {
+      const added = text.startsWith(shown) ? text.slice(shown.length) : text;
+      log(`Memory card:\n${added.trimEnd()}`);
+      shown = text;
+    }
+    latest = text;
+  }, 2000);
+}
 
 async function setupSaves() {
   const card = new MemoryCard(core, (err) => {
