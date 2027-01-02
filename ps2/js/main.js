@@ -373,15 +373,17 @@ try {
   if (['0', '1', '2'].includes(saved)) $('frameSkip').value = saved;
 } catch {}
 // Used the next time a game starts
-// On by default where there are enough cores. iPhones say they have 4.
-$('vu1Thread').checked = (navigator.hardwareConcurrency || 0) >= (isTouchDevice ? 4 : 6);
+// On by default, except where there aren't enough cores for it (or where the browser doesn't say).
+$('vu1Thread').checked = (navigator.hardwareConcurrency || 4) >= 4;
 try {
-  const choice = localStorage.getItem('vu1Thread');
+  // It was off by default on some computers, so what was chosen before isn't used anymore
+  localStorage.removeItem('vu1Thread');
+  const choice = localStorage.getItem('useVu1Core');
   if (choice) $('vu1Thread').checked = choice === '1';
 } catch {}
 $('vu1Thread').onchange = () => {
   core?.setVu1Threaded($('vu1Thread').checked);
-  try { localStorage.setItem('vu1Thread', $('vu1Thread').checked ? '1' : '0'); } catch {}
+  try { localStorage.setItem('useVu1Core', $('vu1Thread').checked ? '1' : '0'); } catch {}
 };
 
 $('frameSkip').onchange = () => {

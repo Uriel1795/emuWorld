@@ -40,7 +40,7 @@ Opening `index.html` directly won't work: the core needs headers that `server.js
 - Close other browser tabs and apps. They share the same graphics chip, and this can make the biggest difference.
 - Turn on **Frame skip** in the side panel. When graphics can't keep up, it draws fewer pictures so the game stays closer to full speed. It only works with games that draw into alternating buffers, and it's off by default.
 - Look at the line in the top left corner. The higher of `PS2 CPU` and `graphics` is what's holding the game back. Frame skip only helps with `graphics`.
-- **Use another core for 3D (experimental)** runs the PS2's VU1 processor on its own core. It's off by default and is used the next time a game starts. Turn it off if a game freezes or draws something wrong.
+- **Use another core for 3D (experimental)** runs the PS2's VU1 processor on its own core. It's on by default when the computer or phone has at least 4 cores, and changes are used the next time a game starts. Turn it off if a game freezes or draws something wrong.
 - When a game stays under full speed, the core log gets a "Performance" line every 20 seconds. It says which part of the PS2 takes the time. **Capture frame** saves it too, in `performance.txt` inside the zip, with the core log, browser and graphics chip.
 
 ## Files

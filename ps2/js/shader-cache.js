@@ -1,16 +1,20 @@
 // Remembers which shaders each game uses and creates them before it starts. Creating them
 // when an effect shows up for the first time makes the game freeze for a moment.
-import { CORE_VERSION } from './version.js';
 import { KNOWN_SHADERS } from './known-shaders.js';
 
 const PREFIX = 'shaders:';
+// Needs to change along with SHADERCAPS in the core, since the numbers then have another meaning.
+// Other updates of the core can keep what was found before.
+const FORMAT = 's1';
+// Same thing as s1, from when this was the version of the core
+const SAME_FORMATS = ['26'];
 const MAX_COUNT = 1000;
 const MAX_WAIT = 60000;
 
 export class ShaderCache {
   constructor(core, game, serial) {
     this.core = core;
-    this.key = `${PREFIX}${CORE_VERSION}:${game}`;
+    this.key = `${PREFIX}${FORMAT}:${game}`;
     this.shaders = new Set(KNOWN_SHADERS[serial] ?? []);
   }
 
@@ -18,8 +22,13 @@ export class ShaderCache {
   async prepare() {
     try {
       for (const key of Object.keys(localStorage)) {
-        // Numbers can have another meaning in another version of the core
-        if (key.startsWith(PREFIX) && !key.startsWith(`${PREFIX}${CORE_VERSION}:`)) localStorage.removeItem(key);
+        if (!key.startsWith(PREFIX) || key.startsWith(`${PREFIX}${FORMAT}:`)) continue;
+        const separator = key.indexOf(':', PREFIX.length);
+        const newKey = `${PREFIX}${FORMAT}${key.slice(separator)}`;
+        if (SAME_FORMATS.includes(key.slice(PREFIX.length, separator)) && !localStorage.getItem(newKey)) {
+          localStorage.setItem(newKey, localStorage.getItem(key));
+        }
+        localStorage.removeItem(key);
       }
       const saved = JSON.parse(localStorage.getItem(this.key) ?? '[]');
       for (const shader of saved) if (Number.isSafeInteger(shader) && shader >= 0) this.shaders.add(shader);
