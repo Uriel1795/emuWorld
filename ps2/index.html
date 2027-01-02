@@ -13,10 +13,10 @@
     // Browsers and hosts keep copies of files, and could mix old and new ones after an update. This page is
     // always checked for changes, so it gives every other file an address that changes with the version.
     // Has to be the same as in js/version.js, and new files in js/ have to be added here.
-    const version = '0.26.0';
+    const version = '0.28.0';
     const modules = [
       'code-cache', 'disc-device', 'disc-info', 'gamepad-dialog', 'gamepad',
-      'input', 'known-shaders', 'memory-card', 'mobile', 'performance', 'shader-cache',
+      'input', 'known-shaders', 'memory-card', 'mobile', 'performance', 'shader-cache', 'slow-notice',
       'touch', 'version', 'zip',
     ];
     const address = (file) => new URL(file, document.baseURI).href;
@@ -76,6 +76,7 @@
         </div>
         <button id="exitFullscreen" aria-label="Exit fullscreen">✕</button>
         <div id="savedBadge" role="status"></div>
+        <div id="notice" role="status"></div>
         <div id="fps" hidden>– FPS</div>
         <div id="overlay">
           <button id="pick" class="primary" disabled>Choose disc image</button>

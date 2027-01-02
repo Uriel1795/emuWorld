@@ -1,6 +1,7 @@
 import { DiscDevice } from './disc-device.js';
 import { readDiscInfo } from './disc-info.js';
 import { CodeCache } from './code-cache.js';
+import { SlowNotice } from './slow-notice.js';
 import { PerformanceReport, describeDevice } from './performance.js';
 import { addToZip } from './zip.js';
 import { ShaderCache } from './shader-cache.js';
@@ -106,6 +107,8 @@ async function loadCore() {
   $('pick').disabled = false;
 }
 
+const MAX_PROGRAM_SIZE = 32 * 1024 * 1024; // as much memory as a PS2 has
+
 async function boot(file) {
   if (!core || started) return;
   const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
@@ -128,10 +131,18 @@ async function boot(file) {
   updateTouch();
 
   // Translated code and the list of shaders are saved for each game
-  const useSavedData = async (game, serial) => {
+  let codeCache;
+  const useSavedData = async (game, serial, program) => {
     setStatus('Starting…');
-    const codeCache = new CodeCache(core, game);
+    codeCache = new CodeCache(core, game);
     await codeCache.load();
+    if (program) {
+      await codeCache.prepare(program, (progress) => {
+        const text = `Getting the game ready… ${Math.floor(progress * 100)}%`;
+        setStatus(text);
+        showNotice(`${text} This is only needed the first time.`, 1.5); // visible in fullscreen too
+      });
+    }
     codeCache.start();
     setStatus('Preparing graphics…');
     const shaderCache = new ShaderCache(core, game, serial);
@@ -141,27 +152,35 @@ async function boot(file) {
 
   if (ext === '.elf') {
     // Homebrew programs are small, so these are copied in whole.
-    core.FS.writeFile('/work/boot.elf', new Uint8Array(await file.arrayBuffer()));
+    const program = new Uint8Array(await file.arrayBuffer());
+    core.FS.writeFile('/work/boot.elf', program);
     $('game').textContent = file.name;
-    await useSavedData(`${file.name}:${file.size}`);
+    await useSavedData(`${file.name}:${file.size}`, undefined, program);
     core.bootElf('/work/boot.elf');
   } else {
     disc.open(file);
     $('game').textContent = file.name;
     let game = `${file.name}:${file.size}`;
     let serial;
+    let program;
     if (ext === '.iso') {
       const info = await readDiscInfo(disc);
       serial = info?.serial;
       if (info?.serial) game = `${info.serial}:${file.size}`;
       if (info?.serial) $('game').textContent = `${file.name} (${info.serial})`;
+      if (info?.program && info.program.size <= MAX_PROGRAM_SIZE) {
+        program = await disc.readBytes(info.program.lba * 2048, info.program.size);
+      }
       if (!info?.isPs2) log('Warning: no PS2 boot entry found on this disc.');
     }
-    await useSavedData(game, serial);
+    await useSavedData(game, serial, program);
     disc.connect(core);
     core.bootDiscImage(`disc${ext}`);
   }
   setStatus(isTouchDevice ? 'Running. Tap Fullscreen to play.' : 'Running. Click the screen to give it keyboard focus.');
+
+  const notice = new SlowNotice(showNotice, codeCache);
+  notice.start();
 
   core.clearStats();
   core.fetchGsBusyTime();
@@ -184,6 +203,7 @@ async function boot(file) {
     const processor = percent(elapsed - idle - graphics - discWait);
     const gpu = percent(core.fetchGsBusyTime());
     $('sProcessor').textContent = processor;
+    notice.addSecond(Number(fps), compile / elapsed);
     report.addSecond(Number(fps), parseInt(processor, 10), parseInt(gpu, 10));
     $('sGraphics').textContent = gpu;
     // Also over the game, so that it's visible in fullscreen and in recordings
@@ -283,6 +303,14 @@ function showSaves() {
     item.append(title, details);
     return item;
   }));
+}
+
+let noticeTimer;
+function showNotice(text, seconds) {
+  $('notice').textContent = text;
+  $('notice').classList.add('show');
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => $('notice').classList.remove('show'), seconds * 1000);
 }
 
 let badgeTimer;

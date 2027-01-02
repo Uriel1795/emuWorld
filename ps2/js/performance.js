@@ -8,6 +8,8 @@ const FULL_SPEED = 57; // nothing to report when the game runs at least this fas
 const NAMES = ['other', 'waiting', 'translating', 'EE', 'VU0', 'VU1', 'GIF', 'DMA', 'IOP', 'sound', '3D data', 'waiting for VU1'];
 // Same order as WEB_COUNT in the core
 const COUNTS = ['VIF1 transfers', 'KB', 'VU1 programs', 'VU1 uploads', 'GIF transfers', 'SPR transfers', 'VIF1 reads'];
+// Same order as blockKinds in the core
+const KINDS = ['EE', 'EE joined', 'IOP', 'VU0', 'VU1'];
 const WITH_ADDRESS = { 3: 'EE', 5: 'VU1', 8: 'IOP' };
 
 export class PerformanceReport {
@@ -29,6 +31,7 @@ export class PerformanceReport {
     this.vu1Samples = new Array(NAMES.length).fill(0); // only used when VU1 has its own core
     this.addresses = new Map();
     this.counts = this.getCounts();
+    this.kinds = this.core.getCompiledKinds().split(',').map(Number);
   }
 
   getCounts() {
@@ -78,12 +81,14 @@ export class PerformanceReport {
     if (vu1Busy) parts.push(`(VU1's own core: ${percent(vu1Busy)})`);
     // For each frame, what the 3D part of the PS2 has to do
     const frames = Math.max(this.frames, 1);
+    const kinds = this.core.getCompiledKinds().split(',').map(Number);
+    const translated = KINDS.map((name, i) => `${name} ${kinds[i] - this.kinds[i]}`).join(', ');
     const counts = this.getCounts().map((count, i) => {
       const amount = ((count - this.counts[i]) >>> 0) / (COUNTS[i] === 'KB' ? 64 : 1) / frames;
       return `${COUNTS[i]} ${amount.toFixed(amount < 10 ? 1 : 0)}`;
     });
     return `Performance: ${average(this.frames)} FPS, PS2 CPU ${average(this.processor)}%, graphics ${average(this.graphics)}%`
-      + ` | ${parts.join(', ')} | per frame: ${counts.join(', ')} | busiest: ${busiest.join(', ')}`;
+      + ` | ${parts.join(', ')} | per frame: ${counts.join(', ')} | translated while playing: ${translated} | busiest: ${busiest.join(', ')}`;
   }
 }
 

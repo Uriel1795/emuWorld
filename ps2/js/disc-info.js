@@ -19,8 +19,10 @@ export async function readDiscInfo(device) {
     await device.readBytes(entry.lba * SECTOR, Math.min(entry.size, SECTOR)),
   );
   const boot = /BOOT2\s*=\s*cdrom0:\\?([^;\s]+)/i.exec(cnf);
+  const program = boot && findFile(dir, boot[1].toUpperCase());
   return {
     volume,
+    program, // where the game's main program is
     serial: boot ? boot[1].replace('_', '-').replace('.', '') : null,
     isPs2: Boolean(boot),
   };

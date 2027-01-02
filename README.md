@@ -59,6 +59,7 @@ Opening `index.html` directly won't work: the core needs headers that `server.js
 | `public/ps2/js/memory-card.js` | Keeps the PS2 memory cards in the browser |
 | `public/ps2/js/zip.js` | Reads and writes the file for moving saves |
 | `public/ps2/js/code-cache.js` | Saves translated game code in the browser |
+| `public/ps2/js/slow-notice.js` | The message about stutters in parts that run for the first time |
 | `public/ps2/js/main.js` | Page logic |
 | `public/sw.js` | The same file, from when the player was at the root. Keep it: browsers that visited then still use it |
 | `public/ps2/sw.js` | Adds the needed headers on hosts that can't send them |

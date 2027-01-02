@@ -30,7 +30,12 @@ export class CodeCache {
     this.size = 0;
     this.db = null;
     this.saving = false;
+    this.cleared = false; // had code from another version of the core
+    this.prepared = false; // the game's main program was already translated
   }
+
+  // Code from this session will be there next time
+  get isSaving() { return !!this.db && this.size <= MAX_SIZE; }
 
   // Has to be done before the game starts. Never prevents it from starting.
   async load() {
@@ -43,11 +48,18 @@ export class CodeCache {
       const oldVersions = IDBKeyRange.bound('', `${CORE_VERSION}:`, false, true);
       const newerThanThis = IDBKeyRange.lowerBound(`${CORE_VERSION};`); // ';' comes right after ':'
       for (const range of [oldVersions, newerThanThis]) {
-        for (const key of await done(games.getAllKeys(range))) store.delete(key);
+        const request = games.openKeyCursor(range);
+        for (let cursor; (cursor = await done(request));) {
+          if (cursor.key.slice(cursor.key.indexOf(':')) === this.game.slice(this.game.indexOf(':'))) this.cleared = true;
+          store.delete(cursor.primaryKey);
+          cursor.continue();
+        }
       }
 
       const keys = await done(games.getAllKeys(this.game));
-      const parts = (await done(games.getAll(this.game))).map((part) => part.data);
+      const records = await done(games.getAll(this.game));
+      const parts = records.map((part) => part.data);
+      this.prepared = records.some((part) => part.prepared);
       this.size = parts.reduce((total, part) => total + part.length, 0);
       if (!this.size) return;
       const code = new Uint8Array(this.size);
@@ -59,7 +71,7 @@ export class CodeCache {
       if (parts.length > 1) {
         // Each session adds many small parts, make a single one out of them
         for (const key of keys) store.delete(key);
-        store.add({ game: this.game, data: code });
+        store.add({ game: this.game, data: code, prepared: this.prepared });
       }
       await finished(transaction);
       this.core.FS.writeFile('/work/code.bin', code);
@@ -70,20 +82,61 @@ export class CodeCache {
     }
   }
 
+  // Translates the game's main program before the game starts, so that it doesn't have to be done while playing.
+  // It's read from the player's own disc. It takes a few seconds, only the first time.
+  async prepare(program, onProgress) {
+    if (this.prepared) return;
+    try {
+      this.core.FS.writeFile('/work/program.elf', program);
+      const threads = Math.min(Math.max((navigator.hardwareConcurrency || 4) - 1, 1), 8);
+      this.core.precompile('/work/program.elf', threads);
+      const giveUp = performance.now() + 60000;
+      let progress;
+      while ((progress = this.core.getPrecompileProgress()) < 1) {
+        if (performance.now() > giveUp) throw new Error('it takes too long');
+        onProgress(progress);
+        await new Promise((resolve) => { setTimeout(resolve, 50); });
+      }
+      this.prepared = true;
+      this.core.FS.unlink('/work/program.elf');
+      await this.save();
+    } catch (err) {
+      console.warn("Couldn't translate the game ahead of time:", err); // then it's done while playing
+    }
+  }
+
   start() {
     setInterval(() => this.save(), SAVE_INTERVAL);
     document.addEventListener('visibilitychange', () => document.hidden && this.save());
     addEventListener('pagehide', () => this.save());
   }
 
+  // Happens when saved code can't be loaded. Everything is translated while playing from then on.
+  async discard() {
+    const { db } = this;
+    this.db = null;
+    try {
+      const transaction = db.transaction('parts', 'readwrite');
+      const store = transaction.objectStore('parts');
+      for (const key of await done(store.index('game').getAllKeys(this.game))) store.delete(key);
+      // Trying again would give the same result
+      store.add({ game: this.game, data: new Uint8Array(), prepared: true });
+      await finished(transaction);
+    } catch (err) {
+      console.warn("Couldn't remove saved code:", err);
+    }
+  }
+
   async save() {
-    if (!this.db || this.saving || this.size > MAX_SIZE) return;
+    if (!this.db || this.saving) return;
+    if (this.core.isSavedCodeBroken()) return this.discard();
+    if (this.size > MAX_SIZE) return;
     const data = this.core.takeNewCode();
     if (!data.length) return;
     this.saving = true;
     try {
       const transaction = this.db.transaction('parts', 'readwrite');
-      transaction.objectStore('parts').add({ game: this.game, data });
+      transaction.objectStore('parts').add({ game: this.game, data, prepared: this.prepared });
       await finished(transaction);
       this.size += data.length;
     } catch (err) {
