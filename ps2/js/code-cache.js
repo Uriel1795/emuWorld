@@ -88,12 +88,18 @@ export class CodeCache {
     if (this.prepared) return;
     try {
       this.core.FS.writeFile('/work/program.elf', program);
-      const threads = Math.min(Math.max((navigator.hardwareConcurrency || 4) - 1, 1), 8);
+      // Phones only allow a few more workers, and one of them is needed when VU1 has its own core
+      const maxThreads = matchMedia('(pointer: coarse)').matches ? 2 : 8;
+      const threads = Math.min(Math.max((navigator.hardwareConcurrency || 4) - 1, 1), maxThreads);
       this.core.precompile('/work/program.elf', threads);
-      const giveUp = performance.now() + 60000;
+      const start = performance.now();
       let progress;
       while ((progress = this.core.getPrecompileProgress()) < 1) {
-        if (performance.now() > giveUp) throw new Error('it takes too long');
+        if (!progress && performance.now() > start + 4000) {
+          this.core.cancelPrecompile();
+          throw new Error("the browser didn't start a worker for it");
+        }
+        if (performance.now() > start + 60000) throw new Error('it takes too long');
         onProgress(progress);
         await new Promise((resolve) => { setTimeout(resolve, 50); });
       }

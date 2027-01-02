@@ -10,6 +10,8 @@ const NAMES = ['other', 'waiting', 'translating', 'EE', 'VU0', 'VU1', 'GIF', 'DM
 const COUNTS = ['VIF1 transfers', 'KB', 'VU1 programs', 'VU1 uploads', 'GIF transfers', 'SPR transfers', 'VIF1 reads'];
 // Same order as blockKinds in the core
 const KINDS = ['EE', 'EE joined', 'IOP', 'VU0', 'VU1'];
+// Same as VU1_WAIT_REASON in the core. Anything else is the address of a register, with 8 in front when it's written to.
+const WAIT_REASONS = { 1: 'other', 2: 'vblank', 3: 'next transfer', 4: 'nothing else to do', 5: 'PATH3' };
 const WITH_ADDRESS = { 3: 'EE', 5: 'VU1', 8: 'IOP' };
 
 export class PerformanceReport {
@@ -31,7 +33,16 @@ export class PerformanceReport {
     this.vu1Samples = new Array(NAMES.length).fill(0); // only used when VU1 has its own core
     this.addresses = new Map();
     this.counts = this.getCounts();
+    this.vu1Waits = this.getVu1Waits();
     this.kinds = this.core.getCompiledKinds().split(',').map(Number);
+  }
+
+  getVu1Waits() {
+    const waits = this.core.getVu1Waits();
+    return new Map(waits ? waits.split(',').map((wait) => {
+      const [reason, count, time] = wait.split(':');
+      return [reason, [Number(count), Number(time)]];
+    }) : []);
   }
 
   getCounts() {
@@ -79,6 +90,12 @@ export class PerformanceReport {
     });
     const vu1Busy = this.vu1Samples.reduce((total, count, i) => total + (NAMES[i] === 'waiting' || NAMES[i] === 'other' ? 0 : count), 0);
     if (vu1Busy) parts.push(`(VU1's own core: ${percent(vu1Busy)})`);
+    const waits = [...this.getVu1Waits()].map(([reason, [count, time]]) => {
+      const [oldCount, oldTime] = this.vu1Waits.get(reason) ?? [0, 0];
+      return { name: WAIT_REASONS[reason] ?? reason, count: count - oldCount, time: (time - oldTime) / 1000 };
+    }).filter(({ time }) => time > 1).sort((a, b) => b.time - a.time).slice(0, 5)
+      .map(({ name, count, time }) => `${name} ${(time / Math.max(this.frames, 1)).toFixed(1)} ms x${(count / Math.max(this.frames, 1)).toFixed(1)}`);
+    if (waits.length) parts.push(`[waits for VU1, per frame: ${waits.join(', ')}]`);
     // For each frame, what the 3D part of the PS2 has to do
     const frames = Math.max(this.frames, 1);
     const kinds = this.core.getCompiledKinds().split(',').map(Number);
