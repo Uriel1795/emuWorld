@@ -13,7 +13,7 @@
     // Browsers and hosts keep copies of files, and could mix old and new ones after an update. This page is
     // always checked for changes, so it gives every other file an address that changes with the version.
     // Has to be the same as in js/version.js, and new files in js/ have to be added here.
-    const version = '0.29.0';
+    const version = '0.30.0';
     const modules = [
       'code-cache', 'disc-device', 'disc-info', 'gamepad-dialog', 'gamepad',
       'input', 'known-shaders', 'memory-card', 'mobile', 'performance', 'shader-cache', 'slow-notice',
@@ -120,7 +120,7 @@
       </label>
       <label class="setting">
         <span style="display:block"><input type="checkbox" id="vu1Thread"> Use another core for 3D (experimental)</span>
-        <small>Runs the PS2's VU1 processor on its own core. Can make 3D scenes much faster on computers with 6 cores or more. Used the next time you start a game.</small>
+        <small>Makes 3D scenes much faster. Turn it off if the picture flickers. Used the next time you start a game.</small>
       </label>
 
       <h2>Saves</h2>

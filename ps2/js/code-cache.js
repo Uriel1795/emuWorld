@@ -62,21 +62,24 @@ export class CodeCache {
       this.prepared = records.some((part) => part.prepared);
       this.size = parts.reduce((total, part) => total + part.length, 0);
       if (!this.size) return;
-      const code = new Uint8Array(this.size);
-      let offset = 0;
-      for (const part of parts) {
-        code.set(part, offset);
-        offset += part.length;
-      }
-      if (parts.length > 1) {
+      if (parts.length > 50) {
         // Each session adds many small parts, make a single one out of them
+        const code = new Uint8Array(this.size);
+        let offset = 0;
+        for (const part of parts) {
+          code.set(part, offset);
+          offset += part.length;
+        }
         for (const key of keys) store.delete(key);
         store.add({ game: this.game, data: code, prepared: this.prepared });
       }
       await finished(transaction);
-      this.core.FS.writeFile('/work/code.bin', code);
-      this.core.loadSavedCode('/work/code.bin');
-      this.core.FS.unlink('/work/code.bin');
+      for (const part of parts) {
+        if (!part.length) continue;
+        const address = this.core.beginAddSavedCode(part.length);
+        new Uint8Array(this.core.wasmMemory.buffer, address, part.length).set(part);
+        this.core.endAddSavedCode();
+      }
     } catch (err) {
       console.warn('Saved code is not available:', err);
     }
@@ -88,8 +91,8 @@ export class CodeCache {
     if (this.prepared) return;
     try {
       this.core.FS.writeFile('/work/program.elf', program);
-      // Phones only allow a few more workers, and one of them is needed when VU1 has its own core
-      const maxThreads = matchMedia('(pointer: coarse)').matches ? 2 : 8;
+      // Phones only allow a few workers
+      const maxThreads = matchMedia('(pointer: coarse)').matches ? 4 : 8;
       const threads = Math.min(Math.max((navigator.hardwareConcurrency || 4) - 1, 1), maxThreads);
       this.core.precompile('/work/program.elf', threads);
       const start = performance.now();

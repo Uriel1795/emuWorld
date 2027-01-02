@@ -10,7 +10,7 @@ import { setupKeyboard } from './input.js';
 import { Gamepads, padName } from './gamepad.js';
 import { setupGamepadDialog } from './gamepad-dialog.js';
 import { TouchControls } from './touch.js';
-import { Fullscreen, isTouchDevice, keepScreenOn, setupSound } from './mobile.js';
+import { Fullscreen, isTouchDevice, keepScreenOn, restartSound, setupSound } from './mobile.js';
 import { VERSION, CORE_VERSION } from './version.js';
 
 const $ = (id) => document.getElementById(id);
@@ -127,7 +127,10 @@ async function boot(file) {
   $('fps').hidden = false;
   canvas.focus();
   keepScreenOn();
-  if (isTouchDevice) fullscreen.enter();
+  if (isTouchDevice) {
+    fullscreen.enter();
+    restartSound(); // with the next touch, choosing a file stops it
+  }
   updateTouch();
 
   // Translated code and the list of shaders are saved for each game
@@ -370,7 +373,12 @@ try {
   if (['0', '1', '2'].includes(saved)) $('frameSkip').value = saved;
 } catch {}
 // Used the next time a game starts
-try { $('vu1Thread').checked = localStorage.getItem('vu1Thread') === '1'; } catch {}
+// On by default where there are enough cores. iPhones say they have 4.
+$('vu1Thread').checked = (navigator.hardwareConcurrency || 0) >= (isTouchDevice ? 4 : 6);
+try {
+  const choice = localStorage.getItem('vu1Thread');
+  if (choice) $('vu1Thread').checked = choice === '1';
+} catch {}
 $('vu1Thread').onchange = () => {
   core?.setVu1Threaded($('vu1Thread').checked);
   try { localStorage.setItem('vu1Thread', $('vu1Thread').checked ? '1' : '0'); } catch {}

@@ -55,13 +55,21 @@ export function keepScreenOn() {
   request();
 }
 
+const contexts = [];
+
+// iPhones can say that sound is playing when it isn't, for example the first time the page is opened from the
+// home screen. Starting it over while the player is touching the screen fixes that, and can't be heard.
+let mustRestartSound = false;
+export function restartSound() {
+  mustRestartSound = true;
+}
+
 // Has to be called before the core creates its sound output. Phones stop the sound when a call comes in
 // or when another app is opened, and only let it start again after a touch.
 export function setupSound() {
   // Play even when the iPhone's ring switch is on silent, like videos do
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
 
-  const contexts = [];
   for (const name of ['AudioContext', 'webkitAudioContext']) {
     const Original = window[name];
     if (!Original) continue;
@@ -73,10 +81,23 @@ export function setupSound() {
     };
   }
   const resume = () => {
+    const isPlayersTouch = navigator.userActivation?.isActive ?? true;
+    if (mustRestartSound && isPlayersTouch) {
+      mustRestartSound = false;
+      for (const context of contexts) {
+        if (context.state === 'closed') continue;
+        context.suspend().catch(() => {}).then(() => context.resume()).catch(() => {});
+      }
+      return;
+    }
     for (const context of contexts) {
       if (context.state !== 'running' && context.state !== 'closed') context.resume().catch(() => {});
     }
   };
   for (const type of ['pointerup', 'touchend', 'keydown']) addEventListener(type, resume, true);
-  document.addEventListener('visibilitychange', () => document.hidden || resume());
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (isTouchDevice) restartSound();
+    resume();
+  });
 }
