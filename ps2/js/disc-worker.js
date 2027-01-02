@@ -28,6 +28,86 @@ function getChunk(index) {
   return data;
 }
 
+// Safari's blocking reads sometimes take exactly one second, whatever their size. Reads that don't block
+// can be tried again when one takes too long, and the game doesn't need to wait for what's read ahead.
+const CAN_WAIT_ASYNC = typeof Atomics.waitAsync === 'function';
+const IS_APPLE = /apple/i.test(navigator.vendor ?? '') || /^((?!chrome|android|firefox).)*safari/i.test(navigator.userAgent);
+const RETRY_TIME = 60; // milliseconds
+const MAX_TRIES = 4;
+
+const later = (time) => new Promise((resolve) => { setTimeout(resolve, time); });
+
+async function readAsync(offset, size) {
+  const tries = [];
+  for (;;) {
+    tries.push(file.slice(offset, offset + size).arrayBuffer().then((buffer) => new Uint8Array(buffer)));
+    if (tries.length === MAX_TRIES) return Promise.any(tries).catch((err) => { throw err.errors[0]; });
+    const data = await Promise.race([Promise.any(tries).catch(() => null), later(RETRY_TIME * tries.length)]);
+    if (data) return data;
+  }
+}
+
+// Same thing as serve, without ever blocking
+async function serveAsync(memory, channel) {
+  const slot = channel / 4;
+  const chunkCount = Math.ceil(file.size / CHUNK);
+  const reading = new Map(); // chunk index -> promise
+  let last = 0;
+  let ahead = 0;
+  let isReadingAhead = false;
+
+  const getChunkAsync = async (index) => {
+    let data = ready.get(index);
+    if (data) ready.delete(index);
+    else {
+      if (!reading.has(index)) reading.set(index, readAsync(index * CHUNK, CHUNK).finally(() => reading.delete(index)));
+      data = await reading.get(index);
+    }
+    ready.set(index, data);
+    if (ready.size > MAX_READY) ready.delete(ready.keys().next().value);
+    return data;
+  };
+
+  const readAhead = async () => {
+    if (isReadingAhead) return;
+    isReadingAhead = true;
+    try {
+      while (ahead < AHEAD && last + ahead + 1 < chunkCount) {
+        ahead++;
+        if (!ready.has(last + ahead)) await getChunkAsync(last + ahead);
+      }
+    } catch {
+      // The error is reported if the game needs that part
+    }
+    isReadingAhead = false;
+  };
+
+  for (;;) {
+    const ints = new Int32Array(memory.buffer);
+    const state = Atomics.load(ints, slot + STATE);
+    if (state !== REQUEST) {
+      readAhead();
+      const wait = Atomics.waitAsync(ints, slot + STATE, state);
+      if (wait.async) await wait.value;
+      continue;
+    }
+    let size = 0;
+    try {
+      last = ints[slot + CHUNK_INDEX] >>> 0;
+      ahead = 0;
+      const data = await getChunkAsync(last);
+      new Uint8Array(memory.buffer).set(data, ints[slot + BUFFER] >>> 0);
+      size = data.length;
+    } catch (err) {
+      self.postMessage({ type: 'error', message: err.message });
+    }
+    const latest = new Int32Array(memory.buffer);
+    latest[slot + RESULT] = size;
+    Atomics.store(latest, slot + STATE, DONE);
+    Atomics.notify(latest, slot + STATE);
+  }
+}
+
 // Never returns: from here on, this thread only talks to the core through shared memory.
 function serve(memory, channel) {
   const slot = channel / 4;
@@ -79,7 +159,10 @@ function serve(memory, channel) {
 
 self.onmessage = ({ data: msg }) => {
   if (msg.type === 'open') file = msg.file;
-  if (msg.type === 'serve') serve(msg.memory, msg.channel);
+  if (msg.type === 'serve') {
+    if (CAN_WAIT_ASYNC && (IS_APPLE || msg.forceAsync)) serveAsync(msg.memory, msg.channel);
+    else serve(msg.memory, msg.channel);
+  }
   if (msg.type === 'read') {
     try {
       self.postMessage({ type: 'data', id: msg.id, bytes: read(msg.offset, msg.size) });

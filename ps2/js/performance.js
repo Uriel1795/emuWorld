@@ -11,7 +11,8 @@ const COUNTS = ['VIF1 transfers', 'KB', 'VU1 programs', 'VU1 uploads', 'GIF tran
 // Same order as blockKinds in the core
 const KINDS = ['EE', 'EE joined', 'IOP', 'VU0', 'VU1'];
 // Same as VU1_WAIT_REASON in the core. Anything else is the address of a register, with 8 in front when it's written to.
-const WAIT_REASONS = { 1: 'other', 2: 'vblank', 3: 'next transfer', 4: 'nothing else to do', 5: 'PATH3' };
+const WAIT_REASONS = { 1: 'other', 2: 'vblank', 3: 'next transfer', 4: 'nothing else to do', 5: 'PATH3',
+  6: 'program change', 7: 'program start', 8: 'VIF1 register', 9: 'dependent transfer' };
 const WITH_ADDRESS = { 3: 'EE', 5: 'VU1', 8: 'IOP' };
 
 export class PerformanceReport {
