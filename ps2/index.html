@@ -13,10 +13,10 @@
     // Browsers and hosts keep copies of files, and could mix old and new ones after an update. This page is
     // always checked for changes, so it gives every other file an address that changes with the version.
     // Has to be the same as in js/version.js, and new files in js/ have to be added here.
-    const version = '0.32.0';
+    const version = '0.33.0';
     const modules = [
       'code-cache', 'disc-device', 'disc-info', 'gamepad-dialog', 'gamepad',
-      'input', 'known-shaders', 'memory-card', 'mobile', 'performance', 'shader-cache', 'slow-notice',
+      'input', 'known-shaders', 'memory-card', 'mobile', 'performance', 'session-log', 'shader-cache', 'slow-notice',
       'touch', 'version', 'zip',
     ];
     const address = (file) => new URL(file, document.baseURI).href;
@@ -48,6 +48,7 @@
     <div class="actions">
       <button id="reset" hidden>Change game</button>
       <button id="capture" hidden title="Shortcut: C">Capture frame</button>
+      <button id="report" hidden title="Saves the log, also the one from the last game you played">Save report</button>
       <button id="controller">Controller</button>
       <button id="fullscreen">Fullscreen</button>
       <span id="version"></span>

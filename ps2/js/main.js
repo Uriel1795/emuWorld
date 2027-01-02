@@ -9,6 +9,7 @@ import { MemoryCard } from './memory-card.js';
 import { setupKeyboard } from './input.js';
 import { Gamepads, padName } from './gamepad.js';
 import { setupGamepadDialog } from './gamepad-dialog.js';
+import { SessionLog } from './session-log.js';
 import { TouchControls } from './touch.js';
 import { Fullscreen, isTouchDevice, keepScreenOn, restartSound, setupSound } from './mobile.js';
 import { VERSION, CORE_VERSION } from './version.js';
@@ -35,6 +36,12 @@ const log = (text) => {
   $('log').scrollTop = $('log').scrollHeight;
   if (/^Failed to start/.test(text)) setStatus(text, true);
 };
+
+const device = describeDevice();
+const sessionLog = new SessionLog(() => `PS2 Web Player ${VERSION}\n${device}\n\n${$('log').textContent}`);
+addEventListener('error', (e) => log(`Page error: ${e.message} (${e.filename}:${e.lineno})`));
+addEventListener('unhandledrejection', (e) => log(`Page error: ${e.reason?.stack ?? e.reason}`));
+$('report').hidden = !sessionLog.getLastGame();
 
 // The browser slows down hidden pages, so freezes around these lines are not the emulator's fault.
 document.addEventListener('visibilitychange', () => {
@@ -123,6 +130,8 @@ async function boot(file) {
   $('savesLoad').disabled = true; // games don't expect their saves to change while they run
   memoryCard?.start();
   followMemoryCard();
+  sessionLog.start();
+  $('report').hidden = false;
   $('reset').hidden = false;
   $('capture').hidden = false;
   $('fps').hidden = false;
@@ -208,6 +217,7 @@ async function boot(file) {
     const gpu = percent(core.fetchGsBusyTime());
     $('sProcessor').textContent = processor;
     notice.addSecond(Number(fps), compile / elapsed);
+    followFreeze(Number(fps));
     report.addSecond(Number(fps), parseInt(processor, 10), parseInt(gpu, 10));
     $('sGraphics').textContent = gpu;
     // Also over the game, so that it's visible in fullscreen and in recordings
@@ -226,21 +236,47 @@ async function boot(file) {
   }, 1000);
 }
 
+// Says where the game is when it stops, which is only known while the page is still there
+const FREEZE_SECONDS = 10;
+let secondsWithoutFrames = 0;
+function followFreeze(fps) {
+  if (fps > 0 && secondsWithoutFrames >= FREEZE_SECONDS) log('The game is running again.');
+  secondsWithoutFrames = fps > 0 || document.hidden ? 0 : secondsWithoutFrames + 1;
+  if (secondsWithoutFrames !== FREEZE_SECONDS) return;
+  log(`Nothing was drawn for ${FREEZE_SECONDS} seconds. ${report.describe()}`);
+  sessionLog.save();
+}
+
+function download(blob, name) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+}
+
+// Everything but the graphics. This works when the game is frozen, and after the page was loaded again.
+function saveReport() {
+  const previous = sessionLog.getLastGame();
+  const parts = [`PS2 Web Player ${VERSION}`, device, report?.describe() ?? '', '', $('log').textContent];
+  if (previous) parts.push('', '======== Previous game ========', previous);
+  download(new Blob([parts.join('\n')], { type: 'text/plain' }), 'ps2-report.txt');
+  setStatus('Report saved: ps2-report.txt is in your Downloads folder.');
+}
+$('report').onclick = saveReport;
+
 // Saves the graphics commands of a few frames, to replay when tracking down a visual bug.
 function saveCapture(bytes) {
-  const link = document.createElement('a');
+  clearTimeout(captureTimeout);
   // With everything else that's needed to find out why it's slow
-  const text = [`PS2 Web Player ${VERSION}`, describeDevice(), report?.describe() ?? '', '', $('log').textContent].join('\n');
+  const text = [`PS2 Web Player ${VERSION}`, device, report?.describe() ?? '', '', $('log').textContent].join('\n');
   let file = new Blob([bytes]);
   try {
     file = addToZip(bytes, { name: 'performance.txt', data: new TextEncoder().encode(text), time: Date.now() });
   } catch (err) {
     console.warn(err);
   }
-  link.href = URL.createObjectURL(file);
-  link.download = 'ps2-frame-capture.zip';
-  link.click();
-  URL.revokeObjectURL(link.href);
+  download(file, 'ps2-frame-capture.zip');
   $('capture').disabled = false;
   setStatus('Frame captured: ps2-frame-capture.zip is in your Downloads folder.');
 }
@@ -258,11 +294,20 @@ $('fullscreen').onclick = () => {
   canvas.focus();
 };
 $('exitFullscreen').onclick = () => fullscreen.exit();
+// A frozen game doesn't draw anything that could be captured
+const CAPTURE_TIMEOUT = 15000;
+let captureTimeout = 0;
+
 function capture() {
   if (!started || $('capture').disabled) return;
   $('capture').disabled = true;
   setStatus('Capturing…');
   core.captureFrames();
+  captureTimeout = setTimeout(() => {
+    $('capture').disabled = false;
+    saveReport();
+    setStatus("The game isn't drawing anything, so a report was saved instead: ps2-report.txt");
+  }, CAPTURE_TIMEOUT);
   canvas.focus();
 }
 $('capture').onclick = capture;
